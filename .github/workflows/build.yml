@@ -1,0 +1,22 @@
+name: build
+on: [push, workflow_dispatch]
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -n1)
+          JAR=$ANDROID_HOME/platforms/android-34/android.jar
+          mkdir -p cls dex
+          javac -encoding utf-8 --release 11 -classpath $JAR -d cls O.java
+          $BT/d8 --lib $JAR --min-api 29 --output dex $(find cls -name '*.class')
+          $BT/aapt2 link -o base.apk --manifest AndroidManifest.xml -I $JAR
+          zip -j base.apk dex/classes.dex
+          $BT/zipalign -f 4 base.apk aligned.apk
+          keytool -genkeypair -keystore k.jks -storepass android -keypass android -alias k -keyalg RSA -validity 10000 -dname CN=Yuta
+          $BT/apksigner sign --ks k.jks --ks-pass pass:android --out YutaOverlay.apk aligned.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: YutaOverlay
+          path: YutaOverlay.apk
